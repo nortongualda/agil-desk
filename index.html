@@ -558,7 +558,7 @@ function renderSvc(s,i){
    ${s.obs.map((o,j)=>renderObs(o,j)).join('')}
    <div class="add"><input data-f="addobs" placeholder="+ Incluir observação e tecle Enter"></div>
   </div>
-  ${(s.anexos||[]).length?`<div class="full blk"><h4>Documentos anexos</h4>${s.anexos.map((a,j)=>`<div class="ck ${a.on?'':'off'}"><input type="checkbox" data-f="anx" data-i="${j}" ${a.on?'checked':''}><span class="t">${esc(a.nome)} <small style="color:var(--mut)">(${funde(a)?selo(a).t+', '+(P.anexosModo==='separado'?'arquivo separado':'entra no final do PDF'):selo(a).t+', arquivo separado'})</small></span></div>`).join('')}</div>`:''}
+  ${(s.anexos||[]).length?`<div class="full blk"><h4>Documentos que acompanham a proposta</h4>${s.anexos.map((a,j)=>`<div class="ck ${a.on?'':'off'}"><input type="checkbox" data-f="anx" data-i="${j}" ${a.on?'checked':''}><span class="t">${esc(a.nome)}</span></div>`).join('')}<div class="hint">Desmarque o que não vai junto nesta proposta. Os marcados aparecem na proposta e no lembrete do e-mail.</div></div>`:''}
   <div class="full blk"><h4>Honorários <button class="lnk" data-act="addpreco">+ linha de honorário</button></h4>
    <div class="ph ${c.semLocal?'nouf':''}"><span>Rótulo</span><span>Tipo</span><span>Valor</span><span>Unidade de cobrança</span>${c.semLocal?'':'<span>Estado</span>'}<span>Detalhe (opcional)</span><span></span></div>
    ${s.precos.map((p,j)=>`<div class="price ${c.semLocal?'nouf':''}"><input data-f="pr" data-k="rotulo" data-i="${j}" value="${esc(p.rotulo)}"><select data-f="pr" data-k="tipo" data-i="${j}">${['BRL','%','texto'].map(t=>`<option ${p.tipo===t?'selected':''}>${t}</option>`).join('')}</select><input data-f="pr" data-k="valor" data-i="${j}" value="${esc(p.valor)}" placeholder="${p.tipo==='BRL'?'1.650,00':p.tipo==='%'?'10':'Sob consulta'}"><input data-f="pr" data-k="unidade" data-i="${j}" value="${esc(p.unidade)}" placeholder="Valores por...">${c.semLocal?'':`<select data-f="pr" data-k="uf" data-i="${j}"><option value="">--</option>${Object.keys(UFS).map(u=>`<option ${p.uf===u?'selected':''}>${u}</option>`).join('')}</select>`}<input data-f="pr" data-k="detalhe" data-i="${j}" value="${esc(p.detalhe)}" placeholder="Atuação em..."><button class="del" data-act="delpreco" data-i="${j}">×</button></div>`).join('')}
@@ -593,7 +593,7 @@ function renderSum(){
  <div style="font-size:12px;color:var(--mut)">${esc(P.cliente.cnpj)} ${P.cliente.email?'· '+esc(P.cliente.email):''}</div>
  <div style="font-size:12px;color:var(--mut);margin-top:4px">Ref. ${esc(P.ref||sugereRef())} · ${hoje()}</div>
  <ul>${P.servicos.map(s=>`<li><span>${esc(tituloSvc(s))}</span><b>${s.precos.map(p=>(p.tipo==='BRL'?'R$ '+brl(p.valor):precoTexto(p))+(p.uf?' ('+p.uf+')':'')).join('<br>')}</b></li>`).join('')||'<li class="empty">Nenhum serviço selecionado</li>'}</ul>
- ${(()=>{const ax=anexosDe(P);if(!ax.length)return '';const fu=ax.filter(funde).length;return `<div style="margin-top:12px;font-size:12px"><b style="color:var(--navy)">Anexos: ${ax.length}</b>${fu?`<select class="in" id="anxmodo" style="margin-top:6px;padding:6px 8px;font-size:12px"><option value="pdf" ${P.anexosModo!=='separado'?'selected':''}>PDF e imagens dentro do PDF da proposta</option><option value="separado" ${P.anexosModo==='separado'?'selected':''}>Todos como arquivos separados</option></select>`:''}${ax.length-fu?`<div class="hint">${ax.length-fu} Word/Excel ${ax.length-fu>1?'vão':'vai'} como arquivo separado</div>`:''}</div>`})()}
+ ${(()=>{const ax=anexosDe(P);if(!ax.length)return '';return `<div style="margin-top:12px;font-size:12px"><b style="color:var(--navy)">Documentos a anexar: ${ax.length}</b><div class="hint">${ax.map(a=>esc(a.nome)).join('<br>')}</div></div>`})()}
  <div class="acts">
   <button class="btn sec" data-act="pdf">Gerar PDF de conferência</button>
   <button class="btn pri" data-act="disparar">Disparar</button>
@@ -737,8 +737,8 @@ function paginas(p){
  });
  // anexos
  if(anx.length)pg.push(`<div class="page ax">${tp()}<div class="bd"><div class="eb">Documentos anexos</div><h1 class="tt">Documentos que <span class="hl">acompanham</span> esta proposta</h1>
-  <div class="ls">${anx.map(a=>`<div class="it"><div class="fi ${/pdf/.test(a.tipo)?'':'img'}">${/pdf/.test(a.tipo)?'PDF':'IMG'}</div><div><b>${esc(a.nome.replace(/\.[a-z0-9]+$/i,''))}</b><small>Referente a: ${esc(a.servicos.join(', '))} &nbsp;·&nbsp; ${funde(a)&&p.anexosModo!=='separado'?'nas páginas seguintes':'enviado como arquivo separado'}</small></div></div>`).join('')}</div>
-  <div class="nt">${anx.every(a=>funde(a)&&p.anexosModo!=='separado')?'Os documentos estão reproduzidos nas páginas seguintes desta proposta.':anx.some(a=>funde(a)&&p.anexosModo!=='separado')?'Parte dos documentos está nas páginas seguintes; os demais seguem como arquivos anexos ao e-mail.':'Os documentos seguem como arquivos anexos ao e-mail desta proposta.'}</div></div>${ft()}</div>`);
+  <div class="ls">${anx.map(a=>`<div class="it"><div class="fi">DOC</div><div><b>${esc(a.nome.replace(/\.[a-z0-9]+$/i,''))}</b><small>Referente a: ${esc(a.servicos.join(', '))}</small></div></div>`).join('')}</div>
+  <div class="nt">Os documentos acima seguem como arquivos anexos ao e-mail desta proposta.</div></div>${ft()}</div>`);
  // encerramento
  pg.push(`<div class="page ce"><div class="lf"><img class="lg" src="assets/logo-branca-colorida.png" alt=""><h1>Vamos <span class="hl">embarcar</span><br>juntos?</h1>
   <div class="st"><div><b>1</b><p><strong>Aceite da proposta</strong>Confirme por e-mail os serviços e condições desta proposta.</p></div><div><b>2</b><p><strong>Cadastro e documentação</strong>Enviamos a lista de documentos e procurações para o seu cadastro.</p></div><div><b>3</b><p><strong>Início da operação</strong>Reunião de kickoff e apresentação do analista responsável pela sua conta.</p></div></div></div>
@@ -805,7 +805,7 @@ async function gerarPdf(){
   const r=await montarPdf();ultimoPdf=r.blob;
   P.status=P.status||'Em conferência';await salvar(true);
   $('#pdfst').className='note info';
-  $('#pdfst').innerHTML=`PDF pronto (${r.paginas} páginas${r.paginasAnx?', incluindo '+r.paginasAnx+' de anexos':''}, ${(r.blob.size/1024/1024).toFixed(1)} MB).${r.falhas.length?' <b style="color:var(--err)">Anexos não incluídos: '+esc(r.falhas.join(', '))+'.</b>':''} <button class="btn sec sm" id="bdl" style="margin-left:8px">Baixar PDF</button>${anexosSeparados().length?' <button class="btn gh sm" id="bzip" style="margin-left:4px">Baixar tudo (.zip)</button>':''} <button class="btn pri sm" id="bds" style="margin-left:4px">Disparar</button>`;
+  $('#pdfst').innerHTML=`PDF pronto (${r.paginas} páginas${r.paginasAnx?', incluindo '+r.paginasAnx+' de anexos':''}, ${(r.blob.size/1024/1024).toFixed(1)} MB).${r.falhas.length?' <b style="color:var(--err)">Anexos não incluídos: '+esc(r.falhas.join(', '))+'.</b>':''} <button class="btn sec sm" id="bdl" style="margin-left:8px">Baixar PDF</button> <button class="btn pri sm" id="bds" style="margin-left:4px">Disparar</button>`;
   $('#bdl').onclick=baixarPdf;if($('#bzip'))$('#bzip').onclick=baixarPacote;$('#bds').onclick=()=>abrirDisparo();
  }catch(err){console.error(err);$('#pdfst').className='note';$('#pdfst').textContent='Não consegui montar o PDF: '+(err.message||err)}
 }
@@ -821,7 +821,7 @@ async function baixarPdf(){
 /* ---------- ANEXOS: tipos, armazenamento e pacote ---------- */
 const OFFICE=['application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 function tipoArquivo(f){const n=f.name.toLowerCase();if(/\.pdf$/.test(n))return 'application/pdf';if(/\.png$/.test(n))return 'image/png';if(/\.jpe?g$/.test(n))return 'image/jpeg';if(/\.docx$/.test(n))return OFFICE[0];if(/\.xlsx$/.test(n))return OFFICE[1];return ''}
-function funde(a){return /pdf|image\//.test(a.tipo)&&a.store!=='db'}
+function funde(a){return false}
 function selo(a){if(/pdf/.test(a.tipo))return {t:'PDF',c:''};if(/image/.test(a.tipo))return {t:'IMG',c:'img'};if(/word/.test(a.tipo))return {t:'DOC',c:'doc'};return {t:'XLS',c:'xls'}}
 const PARTE=180000;
 function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
@@ -834,11 +834,11 @@ async function lerAnexoBlob(a){
   const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:a.tipo})}
  const r=await fetch('/_blob/'+a.id);if(!r.ok)throw new Error('arquivo não encontrado');return await r.blob()}
 function anexosSeparados(){return anexosDe(P).filter(a=>!funde(a)||P.anexosModo==='separado')}
-function blocoArquivos(){const sep=anexosSeparados();const dentro=P.anexosModo==='separado'?[]:anexosDe(P).filter(funde);
+function blocoArquivos(){const ax=anexosDe(P);
  return `<label class="f">Arquivos para anexar no e-mail</label><div class="arqs">
-  <div><span class="fi" style="font-size:10px;font-weight:800;color:#fff;background:var(--navy);border-radius:4px;padding:3px 6px">PDF</span><span class="n">${esc(nomeArquivo())}</span>${dentro.length?`<small style="color:var(--mut)">inclui ${dentro.length} anexo${dentro.length>1?'s':''}</small>`:''}<button class="btn gh sm" data-dlpdf="1" ${ultimoPdf?'':'disabled'}>Baixar</button></div>
-  ${sep.map((a,i)=>`<div><span class="fi" style="font-size:10px;font-weight:800;color:#fff;border-radius:4px;padding:3px 6px;background:${selo(a).c==='doc'?'#2b579a':selo(a).c==='xls'?'#217346':selo(a).c==='img'?'var(--blue)':'var(--navy)'}">${selo(a).t}</span><span class="n">${esc(a.nome)}</span><button class="btn gh sm" data-dlanx="${i}">Baixar</button></div>`).join('')}
- </div><div class="note info">O e-mail abre no seu Outlook já com destinatários, assunto e mensagem. Baixe ${sep.length?'os arquivos':'o PDF'} e arraste para o e-mail antes de enviar.</div>`}
+  <div><span class="fi" style="font-size:10px;font-weight:800;color:#fff;background:var(--navy);border-radius:4px;padding:3px 6px">PDF</span><span class="n">${esc(nomeArquivo())}</span><button class="btn gh sm" data-dlpdf="1" ${ultimoPdf?'':'disabled'}>Baixar</button></div>
+  ${ax.map(a=>`<div><span class="fi" style="font-size:10px;font-weight:800;color:#fff;border-radius:4px;padding:3px 6px;background:var(--blue)">DOC</span><span class="n">${esc(a.nome)}</span><small style="color:var(--mut)">anexar da rede</small></div>`).join('')}
+ </div><div class="note info">O e-mail abre no seu Outlook já com destinatários, assunto e mensagem. Antes de enviar, baixe o PDF${ax.length?' e anexe também os documentos listados acima, que estão na rede':''}.</div>`}
 function ligaArquivos(){document.querySelectorAll('[data-dlpdf]').forEach(b=>b.onclick=baixarPdf);
  document.querySelectorAll('[data-dlanx]').forEach(b=>b.onclick=async()=>{const a=anexosSeparados()[+b.dataset.dlanx];if(!DL){toast('Download indisponível nesta visualização',1);return}
   try{const bl=await lerAnexoBlob(a);await DL.save({filename:a.nome,data:bl})}catch(e){if(e.code!=='declined')toast('Não foi possível baixar '+a.nome+': '+(e.message||e.code),1)}})}
@@ -852,7 +852,7 @@ async function baixarPacote(){
  catch(e){if(e.code!=='declined')toast('Não foi possível montar o pacote: '+(e.message||e.code),1)}}
 /* ================= DISPARO ================= */
 function corpoPadrao(){const lst=P.servicos.map(tituloSvc);const l=lst.length>1?lst.slice(0,-1).join(', ')+' e '+lst[lst.length-1]:lst[0]||'';
- return `${P.cliente.contato?'Prezado(a) '+P.cliente.contato.split(' ')[0]:'Prezados'},\n\nConforme alinhado, segue em anexo a proposta comercial da Ágil Aduaneira (ref. ${P.ref}) para os serviços de ${l}.\n\nFicamos à disposição para esclarecer qualquer dúvida.\n\nAtenciosamente,\nNorton Gualda\nÁgil Soluções Aduaneiras\n+55 85 99944.0622`}
+ return `${P.cliente.contato?'Prezado(a) '+P.cliente.contato.split(' ')[0]:'Prezados'},\n\nConforme alinhado, segue em anexo a proposta comercial da Ágil Aduaneira (ref. ${P.ref}) para os serviços de ${l}.${(()=>{const ax=anexosDe(P).map(a=>a.nome.replace(/\.[a-z0-9]+$/i,''));return ax.length?'\n\nSeguem também em anexo: '+(ax.length>1?ax.slice(0,-1).join(', ')+' e '+ax[ax.length-1]:ax[0])+'.':''})()}\n\nFicamos à disposição para esclarecer qualquer dúvida.\n\nAtenciosamente,\nNorton Gualda\nÁgil Soluções Aduaneiras\n+55 85 99944.0622`}
 function abrirDisparo(){
  if(!validar())return;
  const para=P.cliente.email.split(/[;,]/).map(x=>x.trim()).filter(Boolean);
@@ -864,8 +864,8 @@ function abrirDisparo(){
   <div class="row"><div><label class="f">Mensagem</label><textarea class="in" id="dbody" style="min-height:220px">${esc(corpoPadrao())}</textarea></div></div>
   ${blocoArquivos()}
   <div id="dres"></div>
-  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn gh" id="ddl" ${ultimoPdf?'':'disabled'}>${anexosSeparados().length?'Baixar tudo (.zip)':'Baixar PDF'}</button><button class="btn pri" id="dgo">Abrir e-mail no Outlook</button></div></div>`);
- $('#ddl').onclick=()=>anexosSeparados().length?baixarPacote():baixarPdf();$('#dgo').onclick=criarRascunho;ligaArquivos();
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn gh" id="ddl" ${ultimoPdf?'':'disabled'}>Baixar PDF</button><button class="btn pri" id="dgo">Abrir e-mail no Outlook</button></div></div>`);
+ $('#ddl').onclick=baixarPdf;$('#dgo').onclick=criarRascunho;ligaArquivos();
 }
 async function criarRascunho(){
  const split=s=>s.split(/[;,]/).map(x=>x.trim()).filter(Boolean);
@@ -1357,9 +1357,10 @@ function renderCat(){
   <div style="grid-column:1/-1"><label class="f">Honorários padrão: rótulo | tipo (BRL, % ou texto) | valor | unidade | detalhe | UF</label>
    ${c.modais?Object.keys(c.modalPrecos).map(m=>{const p=c.modalPrecos[m];return `<div class="row" style="grid-template-columns:110px 1fr;align-items:center;margin-bottom:6px"><b style="font-size:12px">${m}</b><input class="in" data-ck="${k}" data-kk="modal:${m}" value="${esc([p.rotulo,p.tipo,p.valor,p.unidade,p.detalhe,p.uf||''].join(' | '))}"></div>`}).join(''):`<textarea class="in" style="min-height:70px" data-ck="${k}" data-kk="precos">${esc(c.precos.map(p=>[p.rotulo,p.tipo,p.valor,p.unidade,p.detalhe,p.uf||''].join(' | ')).join('\n'))}</textarea>`}
   </div>
-  <div style="grid-column:1/-1" class="anxcat"><label class="f">Documentos anexos padrão</label>
-   ${(c.anexos||[]).map((a,i)=>`<div class="anx"><span class="fi ${selo(a).c}">${selo(a).t}</span>${a.store==='db'?`<span class="nmx">${esc(a.nome)}</span>`:`<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.nome)}</a>`}<small>${(a.tam/1024/1024).toFixed(2)} MB</small><label class="mini"><input type="checkbox" data-anxon="${k}|${i}" ${a.on!==false?'checked':''}> já vem marcado na proposta</label><button class="mv del" data-anxdel="${k}|${i}" title="Remover anexo">×</button></div>`).join('')||'<div class="hint" style="margin-bottom:8px">Nenhum documento anexo para este serviço.</div>'}
-   ${ASSETS?`<label class="btn gh sm upl"><input type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx" multiple data-anxup="${k}" hidden>+ Anexar documento</label><span class="hint" style="margin-left:8px">PDF, PNG ou JPG (até 20 MB) entram no PDF da proposta. Word (.docx) e Excel (.xlsx) vão como arquivo separado.</span>`:'<div class="hint">O envio de arquivos só está disponível para quem edita o Ágil Desk, aberto pelo claude.ai.</div>'}
+  <div style="grid-column:1/-1" class="anxcat"><label class="f">Documentos que acompanham a proposta</label>
+   ${(c.anexos||[]).map((a,i)=>`<div class="anx"><span class="fi">DOC</span><span class="nmx">${esc(a.nome)}</span><label class="mini"><input type="checkbox" data-anxon="${k}|${i}" ${a.on!==false?'checked':''}> já vem marcado na proposta</label><button class="mv del" data-anxdel="${k}|${i}" title="Remover">×</button></div>`).join('')||'<div class="hint" style="margin-bottom:8px">Nenhum documento cadastrado para este serviço.</div>'}
+   <input class="in" data-anxadd="${k}" placeholder="+ Nome do documento e tecle Enter (ex.: Checklist Revisão Radar 2026)">
+   <div class="hint">Só o nome. O arquivo você anexa da rede na hora de enviar o e-mail.</div>
   </div></div></details>`}).join('')}
  <h1 style="font-size:18px;color:var(--navy);margin:26px 0 10px">Recintos alfandegados por estado</h1>
  <div class="card"><div class="ficha">${Object.keys(UFS).map(u=>`<div><label class="f">${u}</label><textarea class="in" style="min-height:70px" data-rec="${u}">${esc((REC[u]||[]).join('\n'))}</textarea></div>`).join('')}</div></div>`;
@@ -1367,25 +1368,15 @@ function renderCat(){
  $('#view').onclick=async e=>{
   if(e.target.dataset.reset){const ax={};ORDEM.forEach(k=>ax[k]=CAT[k].anexos||[]);CAT=clone(DEF_CAT);ORDEM.forEach(k=>CAT[k].anexos=ax[k]);REC=clone(DEF_REC);renderCat();toast('Padrão restaurado (anexos mantidos). Clique em Salvar para gravar.')}
   if(e.target.dataset.savecat){lerCat();await salvaCatalogo();renderCat()}
-  if(e.target.dataset.anxdel){const [k,i]=e.target.dataset.anxdel.split('|');const a=CAT[k].anexos[+i];
-   modal(`<div class="box nar"><h2>Remover "${esc(a.nome)}"?</h2><p>O documento deixa de ir nas próximas propostas de ${esc(CAT[k].nome)}. Propostas já geradas não mudam.</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gh" data-x>Cancelar</button><button class="btn pri" id="okax">Remover</button></div></div>`);
-   $('#okax').onclick=async()=>{$('#modal').innerHTML='';lerCat();CAT[k].anexos.splice(+i,1);await salvaCatalogo(true);
-    const usado=ORDEM.some(x=>(CAT[x].anexos||[]).some(y=>y.id===a.id))||PROPS.some(pp=>(pp.servicos||[]).some(sv=>(sv.anexos||[]).some(y=>y.id===a.id)));
-    if(!usado){if(a.store==='db')await apagarAnexoDb(a);else if(ASSETS){try{await ASSETS.delete(a.id)}catch(er){}}}renderCatAberto(k);toast('Anexo removido')}}
+  if(e.target.dataset.anxdel){const [k,i]=e.target.dataset.anxdel.split('|');lerCat();CAT[k].anexos.splice(+i,1);await salvaCatalogo(true);renderCatAberto(k);toast('Documento removido')}
  };
  $('#view').onchange=async e=>{const t=e.target;
   if(t.dataset.anxon){const [k,i]=t.dataset.anxon.split('|');lerCat();CAT[k].anexos[+i].on=t.checked;await salvaCatalogo(true);toast('Preferência do anexo salva')}
-  if(t.dataset.anxup){const k=t.dataset.anxup;const fs=[...t.files];t.value='';if(!fs.length)return;lerCat();CAT[k].anexos=CAT[k].anexos||[];
-   for(const f of fs){const tipo=tipoArquivo(f);
-    if(!tipo){toast(f.name+': formato não aceito. Use PDF, PNG, JPG, Word (.docx) ou Excel (.xlsx).',1);continue}
-    const office=OFFICE.includes(tipo);
-    if(office&&!window.AGIL_HOSTED&&f.size>8*1024*1024){toast(f.name+': arquivos Word/Excel podem ter até 8 MB.',1);continue}
-    if(!office&&f.size>20*1024*1024){toast(f.name+': maior que 20 MB.',1);continue}
-    if(!office&&!ASSETS){toast('O envio de PDF e imagens só funciona com o Ágil Desk aberto pelo claude.ai.',1);continue}
-    toast('Enviando '+f.name+'…');
-    try{if(office&&!window.AGIL_HOSTED){const r=await salvarAnexoDb(f,tipo);CAT[k].anexos.push(r)}else{const r=await ASSETS.upload(f,{type:tipo});CAT[k].anexos.push({id:r.id,nome:f.name,tipo,tam:r.sizeBytes||f.size,on:true})}}
-    catch(er){toast(f.name+': '+({too_large:'arquivo grande demais',unsupported_type:'formato não aceito',quota_or_state:'espaço de armazenamento cheio'}[er.code]||er.message||er.code),1)}}
-   await salvaCatalogo(true);renderCatAberto(k);toast('Anexos salvos no catálogo')}
+ };
+ $('#view').onkeydown=async e=>{const t=e.target;
+  if(t.dataset.anxadd&&e.key==='Enter'){e.preventDefault();const nome=t.value.trim();if(!nome)return;const k=t.dataset.anxadd;lerCat();CAT[k].anexos=CAT[k].anexos||[];
+   if(CAT[k].anexos.some(a=>a.nome.toLowerCase()===nome.toLowerCase())){toast('Esse documento já está na lista',1);return}
+   CAT[k].anexos.push({id:'d'+uid(),nome,on:true});await salvaCatalogo(true);renderCatAberto(k);toast('Documento incluído');const n=document.querySelector(`[data-anxadd="${k}"]`);if(n)n.focus()}
  };
 }
 function renderCatAberto(k){const ab=[...document.querySelectorAll('details.cat-svc')].map((d,i)=>d.open?ORDEM[i]:null).filter(Boolean);if(k&&!ab.includes(k))ab.push(k);const y=window.scrollY;renderCat();document.querySelectorAll('details.cat-svc').forEach((d,i)=>{if(ab.includes(ORDEM[i]))d.open=true});window.scrollTo(0,y)}
