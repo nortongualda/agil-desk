@@ -46,6 +46,10 @@ input,select,textarea{font-family:inherit;font-size:13px;color:var(--txt)}
 label.f{display:block;font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px}
 .in{width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 11px;background:#fff}
 .in:focus{outline:2px solid var(--sky);border-color:var(--sky)}
+.fdoc{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;min-height:22px}.fdoc label.f{margin:0}
+.segd{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#fff}
+.ficha .segd{margin:-5px 0}.segd button{border:0;background:none;padding:3px 12px;font-size:11px;font-weight:700;color:var(--mut)}
+.segd button[aria-pressed="true"]{background:var(--navy);color:#fff}.segd button:focus-visible{outline:2px solid var(--sky);outline-offset:-2px}
 .hint{font-size:11px;color:var(--mut);margin-top:4px}.hint.warn{color:var(--err)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 12px;background:#fff;font-size:12px;font-weight:500}
@@ -491,9 +495,16 @@ const semAc=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'');
 const onlyDig=s=>String(s||'').replace(/\D/g,'');
 function maskCnpj(v){const d=onlyDig(v).slice(0,14);return d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2')}
 function cnpjOk(v){const c=onlyDig(v);if(c.length!==14||/^(\d)\1+$/.test(c))return false;const calc=n=>{let s=0,p=n-7;for(let i=0;i<n;i++){s+=c[i]*p--;if(p<2)p=9}const r=s%11;return r<2?0:11-r};return calc(12)==c[12]&&calc(13)==c[13]}
+function maskCpf(v){const d=onlyDig(v).slice(0,11);return d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1-$2')}
+function cpfOk(v){const c=onlyDig(v);if(c.length!==11||/^(\d)\1+$/.test(c))return false;const calc=n=>{let s=0;for(let i=0;i<n;i++)s+=c[i]*(n+1-i);const r=s*10%11;return r===10?0:r};return calc(9)==c[9]&&calc(10)==c[10]}
+/* pessoa 'PF' = CPF; sem o campo = 'PJ' (CNPJ). O número fica sempre em .cnpj */
+const ehPF=c=>!!c&&c.pessoa==='PF';
+const nomeDoc=pf=>pf?'CPF':'CNPJ';
+const maskDoc=(v,pf)=>pf?maskCpf(v):maskCnpj(v);
+const segDoc=(pf,at)=>`<div class="segd" role="group" aria-label="Tipo de documento">${[['PJ','CNPJ'],['PF','CPF']].map(([k,l])=>`<button type="button" ${at}="${k}" aria-pressed="${(k==='PF')===pf}">${l}</button>`).join('')}</div>`;
 function toast(m,err){document.querySelectorAll('.toast').forEach(x=>x.remove());const t=document.createElement('div');t.className='toast'+(err?' err':'');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),err?6000:3200)}
 
-function novaProposta(){return {id:uid(),ref:'',refAuto:true,validade:30,anexosModo:'pdf',data:new Date().toISOString(),cliente:{cnpj:'',nome:'',email:'',contato:''},cc:[...CC_PADRAO],ccOn:[...CC_PADRAO],servicos:[],status:'Em conferência'}}
+function novaProposta(){return {id:uid(),ref:'',refAuto:true,validade:30,anexosModo:'pdf',data:new Date().toISOString(),cliente:{pessoa:'PJ',cnpj:'',nome:'',email:'',contato:''},cc:[...CC_PADRAO],ccOn:[...CC_PADRAO],servicos:[],status:'Em conferência'}}
 function sugereRef(){const w=semAc(P.cliente.nome||'').replace(/[^A-Za-z ]/g,' ').trim().split(/\s+/).filter(x=>x.length>2&&!/^(LTDA|S\/A|EIRELI|DOS|DAS|DE)$/i.test(x));const sig=((w[0]||'XXX').slice(0,3)).toUpperCase();return `${sig}_${ANO}-${ANO+1}`}
 
 function obsComuns(cat,key){return OBS_CFG.filter(o=>(!(o.servicos&&o.servicos.length)||o.servicos.includes(key))&&!(cat.semLocal&&o.type==='local')).map(o=>{const x=clone(o);delete x.servicos;if(x.type==='text')x.id=uid();x.on=o.on!==false&&!(x.type==='horario'&&cat.horarioOff);if(x.type==='horario'&&!x.unidadeFixa)x.unidade=cat.unid||x.unidade||'processo';return x})}
@@ -522,13 +533,13 @@ function render(){
  if(tab==='nova')renderNova();else if(tab==='hist')renderHist();else if(tab==='cli'||tab==='pros')renderRel();else if(tab==='mod')renderModelo();else if(tab==='onbcfg')renderOnbCfg();else if(tab==='obscfg')renderObsCfg();else renderCat();contadores();
 }
 function renderNova(){
- const editando=PROPS.some(x=>x.id===P.id);
+ const editando=PROPS.some(x=>x.id===P.id),pf=ehPF(P.cliente);
  $('#view').innerHTML=`<div class="grid"><div>
  ${editando?`<div class="note info">Editando a proposta <b>${esc(P.ref)}</b> de ${new Date(P.data).toLocaleDateString('pt-BR')}. Alterações atualizam o mesmo registro no histórico. <button class="lnk" data-act="nova">Começar uma proposta nova</button></div>`:''}
  <div class="card"><h2><span class="n">1</span>Cliente</h2><p class="sub">Dados do cliente e destinatários da proposta</p>
   <div class="row r2">
-   <div><label class="f">CNPJ</label><div style="display:flex;gap:8px"><input class="in" id="cnpj" value="${esc(P.cliente.cnpj)}" placeholder="00.000.000/0000-00" inputmode="numeric"><button class="btn sec sm" id="cnpjbtn" style="white-space:nowrap">Consultar CNPJ</button></div><div class="hint" id="cnpjh"></div></div>
-   <div><label class="f">Nome do cliente</label><input class="in" id="cnome" list="dlcli" value="${esc(P.cliente.nome)}" placeholder="Razão social ou nome fantasia"><datalist id="dlcli">${CLIS.map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist></div>
+   <div><div class="fdoc"><label class="f" for="cnpj">${nomeDoc(pf)}</label>${segDoc(pf,'data-pessoa')}</div><div style="display:flex;gap:8px"><input class="in" id="cnpj" value="${esc(P.cliente.cnpj)}" placeholder="${pf?'000.000.000-00':'00.000.000/0000-00'}" inputmode="numeric">${pf?'':'<button class="btn sec sm" id="cnpjbtn" style="white-space:nowrap">Consultar CNPJ</button>'}</div><div class="hint" id="cnpjh"></div></div>
+   <div><div class="fdoc"><label class="f" for="cnome">${pf?'Nome completo':'Nome do cliente'}</label></div><input class="in" id="cnome" list="dlcli" value="${esc(P.cliente.nome)}" placeholder="${pf?'Nome completo da pessoa':'Razão social ou nome fantasia'}"><datalist id="dlcli">${CLIS.map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist></div>
   </div>
   <div class="row r4">
    <div><label class="f">E-mail do cliente (Para)</label><input class="in" id="cmail" value="${esc(P.cliente.email)}" placeholder="contato@cliente.com.br"><div class="hint">Mais de um? Separe com ponto e vírgula</div></div>
@@ -604,17 +615,19 @@ function renderSum(){
  <div class="hint" style="margin-top:10px">Disparar abre o e-mail no seu Outlook com o cliente em Para e as cópias marcadas.</div>`;
 }
 function checkCnpj(show){const h=$('#cnpjh');if(!h)return;const v=P.cliente.cnpj;if(!v){h.textContent='';return}
- const ok=cnpjOk(v);h.className='hint'+(ok?'':' warn');h.textContent=ok?'CNPJ válido':(onlyDig(v).length<14?(show?'CNPJ incompleto':''):'CNPJ inválido, confira os dígitos')}
-function preencheCliente(c){if(!c)return;P.cliente.cnpj=c.cnpj||P.cliente.cnpj;P.cliente.nome=c.nome||P.cliente.nome;P.cliente.email=c.email||P.cliente.email;P.cliente.contato=c.contato||P.cliente.contato;if(P.refAuto)P.ref=sugereRef();renderNova()}
+ const pf=ehPF(P.cliente),n=nomeDoc(pf),ok=pf?cpfOk(v):cnpjOk(v);h.className='hint'+(ok?'':' warn');h.textContent=ok?n+' válido':(onlyDig(v).length<(pf?11:14)?(show?n+' incompleto':''):n+' inválido, confira os dígitos')}
+function trocaPessoa(v){if(v===(ehPF(P.cliente)?'PF':'PJ'))return;const d=onlyDig(P.cliente.cnpj);P.cliente.pessoa=v;P.cliente.cnpj=v==='PF'&&d.length===11?maskCpf(d):'';if(v==='PF')delete P.cliExtra;renderNova();$('#cnpj').focus()}
+function preencheCliente(c){if(!c)return;if(c.cnpj||!P.cliente.cnpj)P.cliente.pessoa=ehPF(c)?'PF':'PJ';P.cliente.cnpj=c.cnpj||P.cliente.cnpj;P.cliente.nome=c.nome||P.cliente.nome;P.cliente.email=c.email||P.cliente.email;P.cliente.contato=c.contato||P.cliente.contato;if(P.refAuto)P.ref=sugereRef();renderNova()}
 
 function bindNova(){
  const v=$('#view');
- $('#cnpj').addEventListener('input',e=>{e.target.value=maskCnpj(e.target.value);P.cliente.cnpj=e.target.value;checkCnpj(false);renderSum()});
- $('#cnpjbtn').addEventListener('click',async()=>{const r=await consultarCnpj(P.cliente.cnpj,$('#cnpjbtn'));if(!r)return;
+ $('#cnpj').addEventListener('input',e=>{e.target.value=maskDoc(e.target.value,ehPF(P.cliente));P.cliente.cnpj=e.target.value;checkCnpj(false);renderSum()});
+ document.querySelectorAll('[data-pessoa]').forEach(b=>b.addEventListener('click',()=>trocaPessoa(b.dataset.pessoa)));
+ if($('#cnpjbtn'))$('#cnpjbtn').addEventListener('click',async()=>{const r=await consultarCnpj(P.cliente.cnpj,$('#cnpjbtn'));if(!r)return;
   P.cliente.nome=r.razao||P.cliente.nome;P.cliExtra=r;if(P.refAuto)P.ref=sugereRef();renderNova();toast('Razão social preenchida: '+r.razao)});
  $('#cnpj').addEventListener('blur',()=>{checkCnpj(true);const c=CLIS.find(c=>onlyDig(c.cnpj)&&onlyDig(c.cnpj)===onlyDig(P.cliente.cnpj));if(c&&c.nome!==P.cliente.nome)preencheCliente(c)});
  $('#cnome').addEventListener('input',e=>{P.cliente.nome=e.target.value;if(P.refAuto){P.ref=sugereRef();$('#cref').value=P.ref}renderSum()});
- $('#cnome').addEventListener('change',e=>{const c=CLIS.find(c=>c.nome===e.target.value);if(c)preencheCliente(c)});
+ $('#cnome').addEventListener('change',e=>{const dg=onlyDig(P.cliente.cnpj);const c=CLIS.find(c=>c.nome===e.target.value&&(!ehPF(P.cliente)||!dg||onlyDig(c.cnpj)===dg));if(c)preencheCliente(c)});
  $('#cmail').addEventListener('input',e=>{P.cliente.email=e.target.value.trim();renderSum()});
  $('#ccont').addEventListener('input',e=>{P.cliente.contato=e.target.value});
  $('#cval').addEventListener('input',e=>{P.validade=Math.max(1,+e.target.value||30)});
@@ -853,8 +866,8 @@ async function baixarPacote(){
   toast(falhas.length?'Pacote baixado, sem: '+falhas.join(', '):'Pacote baixado: PDF + '+anexosSeparados().length+' anexo(s)',falhas.length)}
  catch(e){if(e.code!=='declined')toast('Não foi possível montar o pacote: '+(e.message||e.code),1)}}
 /* ================= DISPARO ================= */
-function corpoPadrao(){const lst=P.servicos.map(tituloSvc);const l=lst.length>1?lst.slice(0,-1).join(', ')+' e '+lst[lst.length-1]:lst[0]||'';
- return `${P.cliente.contato?'Prezado(a) '+P.cliente.contato.split(' ')[0]:'Prezados'},\n\nConforme alinhado, segue em anexo a proposta comercial da Ágil Aduaneira (ref. ${P.ref}) para os serviços de ${l}.${(()=>{const ax=anexosDe(P).map(a=>a.nome.replace(/\.[a-z0-9]+$/i,''));return ax.length?'\n\nSeguem também em anexo: '+(ax.length>1?ax.slice(0,-1).join(', ')+' e '+ax[ax.length-1]:ax[0])+'.':''})()}\n\nFicamos à disposição para esclarecer qualquer dúvida.\n\nAtenciosamente,\nNorton Gualda\nÁgil Soluções Aduaneiras\n+55 85 99944.0622`}
+function corpoPadrao(){const aos=P.cliente.contato||(ehPF(P.cliente)?P.cliente.nome.trim():'');const lst=P.servicos.map(tituloSvc);const l=lst.length>1?lst.slice(0,-1).join(', ')+' e '+lst[lst.length-1]:lst[0]||'';
+ return `${aos?'Prezado(a) '+aos.split(' ')[0]:'Prezados'},\n\nConforme alinhado, segue em anexo a proposta comercial da Ágil Aduaneira (ref. ${P.ref}) para os serviços de ${l}.${(()=>{const ax=anexosDe(P).map(a=>a.nome.replace(/\.[a-z0-9]+$/i,''));return ax.length?'\n\nSeguem também em anexo: '+(ax.length>1?ax.slice(0,-1).join(', ')+' e '+ax[ax.length-1]:ax[0])+'.':''})()}\n\nFicamos à disposição para esclarecer qualquer dúvida.\n\nAtenciosamente,\nNorton Gualda\nÁgil Soluções Aduaneiras\n+55 85 99944.0622`}
 function abrirDisparo(){
  if(!validar())return;
  const para=P.cliente.email.split(/[;,]/).map(x=>x.trim()).filter(Boolean);
@@ -895,7 +908,7 @@ async function salvar(silent){
  if(!validar())return false;
  P.ref=P.ref||sugereRef();
  const resumo=P.servicos.map(s=>({t:tituloSvc(s),p:s.precos.map(x=>precoTexto(x)+(x.uf?' ('+x.uf+')':''))}));
- const cid=clienteId(P.cliente);
+ const ja=cadastroIgual(P.cliente),cid=ja?ja.id:clienteId(P.cliente);
  const doc={...clone(P),resumo,clienteId:cid,atualizado:new Date().toISOString()};
  const i=PROPS.findIndex(x=>x.id===P.id);if(i>=0)PROPS[i]=doc;else PROPS.unshift(doc);
  if(!DB){if(!silent)toast('Banco indisponível: a proposta não ficou salva',1);return true}
@@ -903,14 +916,20 @@ async function salvar(silent){
   await DB.collection('propostas').doc(P.id).set(doc);
   const ref=DB.collection('clientes').doc(cid);const ex=CLIS.find(c=>c.id===cid);
   const base=ex?{...ex}:{criado:new Date().toISOString(),status:'Contactado',tipo:'prospect'};delete base.id;
-  Object.assign(base,{nome:P.cliente.nome,cnpj:P.cliente.cnpj||base.cnpj||'',email:P.cliente.email||base.email||'',contato:P.cliente.contato||base.contato||''});
+  Object.assign(base,{pessoa:ehPF(P.cliente)?'PF':'PJ',nome:P.cliente.nome,cnpj:P.cliente.cnpj||base.cnpj||'',email:P.cliente.email||base.email||'',contato:P.cliente.contato||base.contato||''});
   if(tipoDe(base)==='prospect'&&P.status==='Enviada'&&statusDe(base)==='Contactado')base.status='Proposta enviada';
   if(P.cliExtra&&onlyDig(P.cliExtra.cnpj)===onlyDig(base.cnpj))mesclaCnpj(base,P.cliExtra);
   await ref.set(base);
   return true;
  }catch(e){toast('Erro ao salvar: '+(e.message||e.code),1);return false}
 }
-function clienteId(c){const d=onlyDig(c.cnpj);if(d.length===14)return d;return 'n-'+semAc(c.nome||'cliente').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
+/* cadastro que já usa o mesmo CNPJ/CPF completo (ou, sem documento, o mesmo nome) */
+function cadastroIgual(c){const d=onlyDig(c.cnpj);if(d.length===(ehPF(c)?11:14)){const x=CLIS.find(x=>onlyDig(x.cnpj)===d);if(x)return x}const id=clienteId(c);return CLIS.find(x=>x.id===id)}
+function abrirFicha(x){$('#modal').innerHTML='';fichaId=x.id;cliSub='dados';tab=tipoDe(x)==='cliente'?'cli':'pros';render()}
+function avisaRepetido(x,porDoc){const cli=tipoDe(x)==='cliente';
+ modal(`<div class="box nar"><h2>Este cadastro já existe</h2><p><b>${esc(x.nome)}</b>${x.cnpj?' ('+esc(x.cnpj)+')':''} já está em ${cli?'Clientes':'Prospects / Leads'}${porDoc?', com o mesmo '+nomeDoc(ehPF(x)):', com o mesmo nome'}. Nada foi gravado, para não substituir a ficha existente.</p>${porDoc?'':'<p>Se for outra pessoa ou empresa, preencha o CNPJ ou CPF para diferenciar.</p>'}<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gh" data-x>Voltar</button><button class="btn pri" id="okrep">Abrir ficha existente</button></div></div>`);
+ $('#okrep').onclick=()=>abrirFicha(x)}
+function clienteId(c){const d=onlyDig(c.cnpj);if(d.length===(ehPF(c)?11:14))return d;return 'n-'+semAc(c.nome||'cliente').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
 
 /* ================= HISTÓRICO ================= */
 let filtroH='';
@@ -929,7 +948,7 @@ function renderHist(){
  $('#view').onclick=e=>{const t=e.target;
   if(t.dataset.act==='nova'){P=novaProposta();ultimoPdf=null;tab='nova';render()}
   if(t.dataset.open){P=clone(PROPS.find(x=>x.id===t.dataset.open));delete P.resumo;ultimoPdf=null;tab='nova';render()}
-  if(t.dataset.aceitep){const pp=PROPS.find(x=>x.id===t.dataset.aceitep);modal(`<div class="box nar"><h2>Proposta ${esc(pp.ref)} aceita?</h2><p>${esc(pp.cliente.nome)} passa de Prospect para Cliente, com esta proposta como base do contrato.</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gh" data-x>Cancelar</button><button class="btn pri" id="okh">Confirmar</button></div></div>`);$('#okh').onclick=()=>{if(!CLIS.find(x=>x.id===pp.clienteId)){CLIS.push({id:pp.clienteId,nome:pp.cliente.nome,cnpj:pp.cliente.cnpj,email:pp.cliente.email,contato:pp.cliente.contato,criado:new Date().toISOString(),tipo:'prospect'})}abrirAceite(pp.clienteId,pp.id)};return}
+  if(t.dataset.aceitep){const pp=PROPS.find(x=>x.id===t.dataset.aceitep);modal(`<div class="box nar"><h2>Proposta ${esc(pp.ref)} aceita?</h2><p>${esc(pp.cliente.nome)} passa de Prospect para Cliente, com esta proposta como base do contrato.</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gh" data-x>Cancelar</button><button class="btn pri" id="okh">Confirmar</button></div></div>`);$('#okh').onclick=()=>{if(!CLIS.find(x=>x.id===pp.clienteId)){CLIS.push({id:pp.clienteId,pessoa:ehPF(pp.cliente)?'PF':'PJ',nome:pp.cliente.nome,cnpj:pp.cliente.cnpj,email:pp.cliente.email,contato:pp.cliente.contato,criado:new Date().toISOString(),tipo:'prospect'})}abrirAceite(pp.clienteId,pp.id)};return}
   if(t.dataset.dup){const o=clone(PROPS.find(x=>x.id===t.dataset.dup));P={...o,id:uid(),data:new Date().toISOString(),status:'Em conferência',envio:null};delete P.resumo;delete P.atualizado;ultimoPdf=null;tab='nova';render();toast('Cópia criada. Ajuste e gere o PDF.')}};
  $('#view').onchange=async e=>{const id=e.target.dataset.st;if(!id||!DB)return;const p=PROPS.find(x=>x.id===id);p.status=e.target.value;try{await DB.collection('propostas').doc(id).update({status:p.status});toast('Status atualizado')}catch(er){toast('Erro: '+(er.message||er.code),1)}};
  $('#view').oninput=null;$('#view').onkeydown=null;
@@ -977,9 +996,9 @@ function renderRel(){
  if(fichaId)return tab==='cli'?renderCliente():renderProspect();
  const pros=tab==='pros';const f=filtroC.toLowerCase();
  const lista=CLIS.filter(c=>tipoDe(c)===(pros?'prospect':'cliente')).filter(c=>!f||(c.nome+' '+(c.cnpj||'')+' '+(c.segmento||'')+' '+localDe(c)+' '+statusDe(c)).toLowerCase().includes(f));
- const head=pros?'<th>Empresa</th><th>CNPJ</th><th>Cidade / UF</th><th>Lead</th><th>Segmento</th><th>Atuação</th><th>Status</th><th>Última proposta</th><th>Serviços ofertados</th>'
-  :'<th>Cliente</th><th>CNPJ</th><th>Cidade / UF</th><th>Serviços contratados</th><th>Status Radar</th><th>Limite Radar</th><th>Validade Radar</th><th>Validade despachantes Radar</th><th>Validade procuração</th><th>Siscomex habilitado</th>';
- $('#view').innerHTML=`<div class="toolbar"><h1>${pros?'Prospects / Leads':'Clientes'}</h1><input class="in" style="max-width:280px" id="fc" placeholder="Buscar nome, CNPJ, cidade, segmento ou status" value="${esc(filtroC)}">${pros?'<button class="btn pri" data-newcli="1">Novo prospect</button>':''}</div>
+ const head=pros?'<th>Empresa / pessoa</th><th>CNPJ / CPF</th><th>Cidade / UF</th><th>Lead</th><th>Segmento</th><th>Atuação</th><th>Status</th><th>Última proposta</th><th>Serviços ofertados</th>'
+  :'<th>Cliente</th><th>CNPJ / CPF</th><th>Cidade / UF</th><th>Serviços contratados</th><th>Status Radar</th><th>Limite Radar</th><th>Validade Radar</th><th>Validade despachantes Radar</th><th>Validade procuração</th><th>Siscomex habilitado</th>';
+ $('#view').innerHTML=`<div class="toolbar"><h1>${pros?'Prospects / Leads':'Clientes'}</h1><input class="in" style="max-width:280px" id="fc" placeholder="Buscar nome, CNPJ, CPF, cidade ou status" value="${esc(filtroC)}">${pros?'<button class="btn pri" data-newcli="1">Novo prospect</button>':''}</div>
  <div class="note info">${pros?'Clique no nome para abrir a ficha. As demais colunas se editam direto na tabela. Status <b>Acompanhar</b> pede a data da próxima abordagem; <b>Proposta aceita</b> pede os serviços aceitos e move a empresa para Clientes.':'Clique no nome para abrir Dados, Contrato e Onboarding. Campos com traço ainda não foram preenchidos: clique para editar. Datas vencidas ficam em vermelho, e as que vencem em até 30 dias, em laranja.'}</div>
  <div class="card" style="padding:0;overflow:auto"><table class="t tl"><thead><tr>${head}</tr></thead><tbody>
  ${lista.map(c=>{const ps=propsDe(c.id);const so=servicosOfertados(c);const nome=`<a class="nm" data-cli="${c.id}">${esc(c.nome)}</a>`;const loc=localDe(c)||'-';
@@ -1007,7 +1026,7 @@ function barra(p){return `<div style="display:flex;align-items:center;gap:8px;mi
 function campoHtml([k,l,t,o],c){
  if(t==='list')return `<div><label class="f">${l}</label><select class="in" data-k="${k}"><option value=""></option>${o.map(x=>`<option ${c[k]===x?'selected':''}>${x}</option>`).join('')}</select></div>`;
  if(t==='uf')return `<div><label class="f">${l}</label><select class="in" data-k="${k}"><option value=""></option>${Object.keys(UFS).map(x=>`<option ${c[k]===x?'selected':''}>${x}</option>`).join('')}</select></div>`;
- if(t==='cnpj')return `<div><label class="f">${l}</label><div style="display:flex;gap:6px"><input class="in" data-k="${k}" data-cnpj="1" value="${esc(c[k]||'')}"><button type="button" class="btn sec sm" data-cnpjq="1" style="white-space:nowrap">Consultar</button></div></div>`;
+ if(t==='cnpj'){const pf=ehPF(c);return `<div data-docbox="1"><div class="fdoc" style="min-height:0"><label class="f" data-doclbl="1">${nomeDoc(pf)}</label>${segDoc(pf,'data-pes')}</div><input type="hidden" data-k="pessoa" value="${pf?'PF':'PJ'}"><div style="display:flex;gap:6px"><input class="in" data-k="${k}" data-cnpj="1" inputmode="numeric" value="${esc(c[k]||'')}"><button type="button" class="btn sec sm" data-cnpjq="1" style="white-space:nowrap${pf?';display:none':''}">Consultar</button></div><div class="hint" data-dochint="1"></div></div>`}
  return `<div><label class="f">${l}</label><input class="in" data-k="${k}" ${t==='date'?'type="date"':''} value="${esc(c[k]||'')}"></div>`}
 function lerCampos(root,d){root.querySelectorAll('[data-k]').forEach(el=>d[el.dataset.k]=el.value.trim());return d}
 function tabelaPropostas(ps,comAceite){return `<table class="t"><thead><tr><th>Data</th><th>Referência</th><th>Serviços e honorários</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td>${fmtD(p.data)}</td><td><b>${esc(p.ref)}</b></td><td>${(p.resumo||[]).map(r=>`<div>${esc(r.t)} <span style="color:var(--blue);font-weight:600">${esc(r.p.join(' + '))}</span></div>`).join('')}</td><td><span class="tag ${esc(p.status)}">${esc(p.status)}</span></td><td style="white-space:nowrap"><button class="btn gh sm" data-open="${p.id}">Abrir</button>${comAceite?` <button class="btn pri sm" data-aceitep="${p.id}">Aceitou esta</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty" style="padding:20px">Nenhuma proposta.</td></tr>'}</tbody></table>`}
@@ -1079,17 +1098,23 @@ function renderProspect(){
   if(t.dataset.aceite){abrirAceite(fichaId);return}
   if(t.dataset.aceitep){abrirAceite(fichaId,t.dataset.aceitep);return}
   if(t.dataset.save){const d=lerCampos($('#view'),{...c});d.interesse=[...document.querySelectorAll('[data-int]:checked')].map(x=>x.dataset.int);if(!d.nome){toast('Informe o nome',1);return}
+   if(novo){const x=cadastroIgual(d);if(x){avisaRepetido(x,!!onlyDig(d.cnpj)&&onlyDig(x.cnpj)===onlyDig(d.cnpj));return}}
    const id=novo?clienteId(d):fichaId;d.tipo=d.tipo||'prospect';d.atualizado=new Date().toISOString();if(!d.criado)d.criado=d.atualizado;
    if(await gravaCli(id,d)){fichaId=id;toast('Ficha salva');render()}}
  };
 }
-function bindCnpjMask(){document.querySelectorAll('[data-cnpj]').forEach(el=>el.oninput=e=>e.target.value=maskCnpj(e.target.value));
+function bindCnpjMask(){document.querySelectorAll('[data-docbox]').forEach(bx=>{const hid=bx.querySelector('[data-k="pessoa"]'),inp=bx.querySelector('[data-cnpj]'),h=bx.querySelector('[data-dochint]');const pf=()=>hid.value==='PF';
+  const conf=()=>{const v=inp.value,ok=pf()?cpfOk(v):cnpjOk(v);h.className='hint'+(v&&!ok?' warn':'');h.textContent=v&&!ok?nomeDoc(pf())+(onlyDig(v).length<(pf()?11:14)?' incompleto':' inválido, confira os dígitos'):'';
+   if(ok&&fichaId==='__novo'){const x=CLIS.find(x=>onlyDig(x.cnpj)===onlyDig(v));if(x){h.className='hint warn';h.innerHTML=`Já cadastrado: ${esc(x.nome)}. <button type="button" class="lnk" style="padding:0;font-size:11px">Abrir ficha</button>`;h.querySelector('button').onclick=ev=>{ev.stopPropagation();abrirFicha(x)}}}};
+  inp.oninput=()=>{inp.value=maskDoc(inp.value,pf());h.textContent=''};inp.onblur=conf;
+  bx.querySelectorAll('[data-pes]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(hid.value===b.dataset.pes)return;hid.value=b.dataset.pes;const d=onlyDig(inp.value);inp.value=pf()&&d.length===11?maskCpf(d):'';h.textContent='';
+   bx.querySelectorAll('[data-pes]').forEach(x=>x.setAttribute('aria-pressed',x===b));bx.querySelector('[data-doclbl]').textContent=nomeDoc(pf());bx.querySelector('[data-cnpjq]').style.display=pf()?'none':'';inp.focus()})});
  document.querySelectorAll('[data-cnpjq]').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();const inp=b.parentElement.querySelector('[data-cnpj]');const r=await consultarCnpj(inp.value,b);if(!r)return;
   const put=(k,v,force)=>{const el=document.querySelector(`[data-k="${k}"]`);if(el&&v&&(force||!el.value.trim())){el.value=v;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600)}};
   put('nome',r.razao,true);put('fantasia',r.fantasia);put('cidade',r.cidade);put('uf',r.uf);put('cep',r.cep);put('bairro',r.bairro);put('endereco',[r.logradouro,r.numero].filter(Boolean).join(', '));
   toast('Dados da Receita preenchidos'+(r.situacao?' (situação: '+r.situacao+')':'')+'. Confira e clique em Salvar.')})}
 function abrirProposta(id){P=clone(PROPS.find(x=>x.id===id));delete P.resumo;ultimoPdf=null;fichaId=null;tab='nova';render()}
-function novaPara(c){P=novaProposta();P.cliente={cnpj:c.cnpj||'',nome:c.nome||'',email:c.email||'',contato:c.contato||''};P.ref=sugereRef();fichaId=null;tab='nova';render()}
+function novaPara(c){P=novaProposta();P.cliente={pessoa:ehPF(c)?'PF':'PJ',cnpj:c.cnpj||'',nome:c.nome||'',email:c.email||'',contato:c.contato||''};P.ref=sugereRef();fichaId=null;tab='nova';render()}
 
 /* ---------- ACEITE ---------- */
 function abrirAceite(cid,pidPre){
@@ -1131,8 +1156,9 @@ const ONB=[
 const ONB_PADRAO=ONB.map(g=>({g:g.g,i:g.i.map(([id,t])=>({id,t}))}));
 let ONB_CFG=clone(ONB_PADRAO);
 const ONB_AUTO={proposta:'marcado ao aceitar a proposta',contrato:'marcado quando o contrato fica Assinado'};
-function itensOnb(c){const ex=((c.onboarding||{}).extras||[]);const nomes=ONB_CFG.map(g=>g.g);
- const gs=ONB_CFG.map(g=>({g:g.g,i:[...g.i.map(x=>[x.id,x.t]),...ex.filter(x=>x.g===g.g).map(x=>[x.id,x.t,1])]}));
+const ONB_SO_PJ=['contsocial','cartaocnpj'];
+function itensOnb(c){const ex=((c.onboarding||{}).extras||[]);const nomes=ONB_CFG.map(g=>g.g),pf=ehPF(c);
+ const gs=ONB_CFG.map(g=>({g:g.g,i:[...g.i.filter(x=>!pf||!ONB_SO_PJ.includes(x.id)).map(x=>[x.id,x.t]),...ex.filter(x=>x.g===g.g).map(x=>[x.id,x.t,1])]}));
  const orf=ex.filter(x=>!nomes.includes(x.g));if(orf.length)gs.push({g:'Outros',i:orf.map(x=>[x.id,x.t,1])});return gs}
 function prog(c){const it=itensOnb(c).flatMap(g=>g.i);const st=(c.onboarding||{}).itens||{};const ok=it.filter(([id])=>st[id]&&st[id].ok).length;return it.length?Math.round(ok*100/it.length):0}
 
@@ -1168,7 +1194,7 @@ function subDados(c,sv){
  <div class="card"><div class="row"><div><label class="f">Anotações</label><textarea class="in" data-k="notas" style="min-height:80px">${esc(c.notas||'')}</textarea></div></div>
  <div style="display:flex;gap:8px"><button class="btn pri" data-save="1">Salvar dados</button><button class="btn gh" data-voltaprosp="1" style="margin-left:auto">Voltar para Prospects</button></div></div>`;
  bindCnpjMask();
- sv._click=async e=>{if(e.target.dataset.save){const d=lerCampos(sv,{...c});if(await gravaCli(c.id,d))toast('Dados salvos')}};
+ sv._click=async e=>{if(e.target.dataset.save){const d=lerCampos(sv,{...c});if(ehPF(d)!==ehPF(c)&&d.contrato){d.contrato={...d.contrato};delete d.contrato.razao;delete d.contrato.cnpj}if(await gravaCli(c.id,d))toast('Dados salvos')}};
 }
 
 /* ---------- CONTRATO ---------- */
@@ -1177,6 +1203,12 @@ const CT_CAMPOS=[
  {t:'Representante legal do contratante',f:[['repnome','Nome',c=>''],['repcpf','CPF',c=>''],['repcargo','Cargo',c=>'Sócio Administrador'],['repemail','E-mail',c=>c.email]]},
  {t:'Condições',f:[['inicio','Data de início',c=>new Date().toLocaleDateString('pt-BR')],['vigencia','Vigência (meses)',c=>'12'],['aviso','Aviso prévio para rescisão (dias)',c=>'30'],['prazoPag','Prazo de pagamento (dias após faturamento)',c=>'10'],['indice','Índice de reajuste anual',c=>'IPCA'],['emailfat','E-mail para faturamento',c=>c.email],['foro','Foro',c=>'Fortaleza/CE']]}
 ];
+/* pessoa física: rótulos próprios e sem representante legal */
+function ctCampos(c){if(!ehPF(c))return CT_CAMPOS;const r={razao:'Nome completo',cnpj:'CPF',ie:'Inscrição Estadual (se tiver)'};return CT_CAMPOS.filter(g=>!g.f.some(x=>x[0]==='repnome')).map(g=>({...g,f:g.f.map(x=>[r[x[0]]||x[1],x]).map(([l,x])=>[x[0],l,x[2]])}))}
+/* no contrato de pessoa física, a qualificação usa CPF e a assinatura não tem representante */
+function modeloPara(c,d){if(!ehPF(c))return MODELO;
+ const q=`**CONTRATANTE:** {{CONTRATANTE_RAZAO}}, pessoa física, inscrita no CPF sob o nº {{CONTRATANTE_CNPJ}},${d.ie?' Inscrição Estadual {{CONTRATANTE_IE}},':''} residente e domiciliada em {{CONTRATANTE_ENDERECO}}, CEP {{CONTRATANTE_CEP}}, {{CONTRATANTE_CIDADE_UF}}.`;
+ return MODELO.split('\n').map(l=>l.includes('{{CONTRATANTE_CNPJ}}')&&/CONTRATANTE/.test(l)?q:l).filter(l=>!/^\s*\{\{REPRESENTANTE_NOME\}\}/.test(l)).join('\n')}
 function ctDados(c){const ct=c.contrato||{};const d={};CT_CAMPOS.forEach(g=>g.f.forEach(([k,,def])=>d[k]=(ct[k]!==undefined&&ct[k]!=='')?ct[k]:(def(c)||'')));return d}
 function anexoServicos(c){
  const p=c.aceite&&c.aceite.propostaId?PROPS.find(x=>x.id===c.aceite.propostaId):null;
@@ -1192,7 +1224,7 @@ function anexoServicos(c){
 function preencheMinuta(c){
  const d=ctDados(c);const a=anexoServicos(c);
  const mapa={CONTRATANTE_RAZAO:d.razao,CONTRATANTE_CNPJ:d.cnpj,CONTRATANTE_IE:d.ie,CONTRATANTE_ENDERECO:d.endereco,CONTRATANTE_CEP:d.cep,CONTRATANTE_CIDADE_UF:d.cidadeuf,REPRESENTANTE_NOME:d.repnome,REPRESENTANTE_CPF:d.repcpf,REPRESENTANTE_CARGO:d.repcargo,REPRESENTANTE_EMAIL:d.repemail,DATA_INICIO:d.inicio,VIGENCIA_MESES:d.vigencia,AVISO_PREVIO_DIAS:d.aviso,PRAZO_PAGAMENTO_DIAS:d.prazoPag,INDICE_REAJUSTE:d.indice,EMAIL_FATURAMENTO:d.emailfat,FORO:d.foro,SERVICOS_LISTA:a.lista,ANEXO_SERVICOS:a.anexo,REF_PROPOSTA:(c.aceite&&c.aceite.ref)||'',DATA_HOJE:new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'}),AGIL_REPRESENTANTE:CFG.agilRep,AGIL_REPRESENTANTE_CARGO:CFG.agilRepCargo};
- return MODELO.replace(/\{\{([A-Z_]+)\}\}/g,(m,k)=>{const v=mapa[k];return (v===undefined||v==='')?`[${k.toLowerCase().replace(/_/g,' ')}]`:v});
+ return modeloPara(c,d).replace(/\{\{([A-Z_]+)\}\}/g,(m,k)=>{const v=mapa[k];return (v===undefined||v==='')?`[${k.toLowerCase().replace(/_/g,' ')}]`:v});
 }
 function mdHtml(md){const out=[];let ul=false;const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>').replace(/\[([a-z0-9 ]+)\]/g,'<mark>[$1]</mark>');
  for(const l of md.split('\n')){if(/^- /.test(l)){if(!ul){out.push('<ul>');ul=true}out.push('<li>'+inl(l.slice(2))+'</li>');continue}if(ul){out.push('</ul>');ul=false}
@@ -1204,7 +1236,7 @@ function subContrato(c,sv){
   <div><label class="f">Status</label><select class="in" data-ct="status">${['Não iniciado','Minuta em elaboração','Enviado ao cliente','Assinado'].map(x=>`<option ${ct.status===x?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label class="f">Data de assinatura</label><input class="in" data-ct="assinadoEm" value="${esc(ct.assinadoEm||'')}" placeholder="dd/mm/aaaa"></div>
   <div><label class="f">Minuta em Word</label>${ct.docEm?`<div style="padding-top:10px;font-weight:600;color:var(--navy)">Baixada em ${fmtD(ct.docEm)}</div>`:ct.docUrl?`<a href="${esc(ct.docUrl)}" target="_blank" rel="noopener" style="display:block;padding:9px 0;font-weight:600;color:var(--blue)">Abrir minuta no Claude Docs</a>`:'<div class="hint" style="padding-top:10px">Ainda não criada</div>'}</div></div></div>
- ${CT_CAMPOS.map(g=>`<div class="card"><h2>${g.t}</h2><div class="ficha" style="margin-top:12px">${g.f.map(([k,l])=>`<div><label class="f">${l}</label><input class="in" data-ct="${k}" value="${esc(d[k])}"></div>`).join('')}</div></div>`).join('')}
+ ${ctCampos(c).map(g=>`<div class="card"><h2>${g.t}</h2><div class="ficha" style="margin-top:12px">${g.f.map(([k,l])=>`<div><label class="f">${l}</label><input class="in" data-ct="${k}" value="${esc(d[k])}"></div>`).join('')}</div></div>`).join('')}
  <div class="card"><h2>Serviços contratados (Anexo I)</h2><p class="sub" style="margin-left:0">Vêm da proposta aceita${c.aceite&&c.aceite.ref?' <b>'+esc(c.aceite.ref)+'</b>':''}: escopo, honorários e condições.</p>
   ${(c.aceite&&c.aceite.servicos||[]).map(r=>`<div class="ck"><span class="t">${esc(r.t)}</span><b style="color:var(--blue)">${esc((r.p||[]).join(' + '))}</b></div>`).join('')||'<div class="empty">Nenhuma proposta vinculada.</div>'}
  </div>
@@ -1399,7 +1431,7 @@ async function salvaCatalogo(silent){
 function renderModelo(){
  const tags=['CONTRATANTE_RAZAO','CONTRATANTE_CNPJ','CONTRATANTE_IE','CONTRATANTE_ENDERECO','CONTRATANTE_CEP','CONTRATANTE_CIDADE_UF','REPRESENTANTE_NOME','REPRESENTANTE_CPF','REPRESENTANTE_CARGO','REPRESENTANTE_EMAIL','DATA_INICIO','VIGENCIA_MESES','AVISO_PREVIO_DIAS','PRAZO_PAGAMENTO_DIAS','INDICE_REAJUSTE','EMAIL_FATURAMENTO','FORO','SERVICOS_LISTA','ANEXO_SERVICOS','REF_PROPOSTA','DATA_HOJE','AGIL_REPRESENTANTE','AGIL_REPRESENTANTE_CARGO'];
  $('#view').innerHTML=`<div class="toolbar"><h1>Modelo de contrato</h1><button class="btn gh" data-mreset="1">Restaurar minuta-base</button><button class="btn pri" data-msave="1">Salvar modelo</button></div>
- <div class="note info">Este é o texto usado para gerar a minuta de cada cliente. Cole aqui o contrato padrão da Ágil e use os campos automáticos entre chaves duplas. Formatação: <b># título</b>, <b>## cláusula</b>, <b>**negrito**</b> e <b>- item</b>.</div>
+ <div class="note info">Este é o texto usado para gerar a minuta de cada cliente. Cole aqui o contrato padrão da Ágil e use os campos automáticos entre chaves duplas. Formatação: <b># título</b>, <b>## cláusula</b>, <b>**negrito**</b> e <b>- item</b>. Para cliente pessoa física, o parágrafo do CONTRATANTE sai com CPF e sem representante legal, automaticamente.</div>
  <div class="card"><div class="ficha"><div><label class="f">Representante da Ágil</label><input class="in" id="mrep" value="${esc(CFG.agilRep)}"></div><div><label class="f">Cargo</label><input class="in" id="mcargo" value="${esc(CFG.agilRepCargo)}"></div></div></div>
  <div class="grid" style="grid-template-columns:minmax(0,1fr) 300px"><div class="card"><textarea class="in" id="mtxt" style="min-height:640px;font-family:Consolas,monospace;font-size:12.5px">${esc(MODELO)}</textarea></div>
  <div class="card"><h2>Campos automáticos</h2><p class="sub" style="margin-left:0">Clique para copiar</p>${tags.map(t=>`<div><button class="lnk" data-tag="${t}">{{${t}}}</button></div>`).join('')}</div></div>`;
@@ -1417,7 +1449,7 @@ function renderOnbCfg(){
  $('#view').innerHTML=`<div class="toolbar"><h1>Checklist de onboarding</h1>${onbDirty?'<span class="tag" style="background:#fff3e2;color:#b5650d">Alterações não salvas</span>':''}<button class="btn gh" data-oreset="1">Restaurar padrão</button><button class="btn pri" data-osave="1">Salvar checklist</button></div>
  <div class="note info">Este é o checklist que aparece no Onboarding de todos os clientes (${d.length} grupos, ${tot} itens). Renomeie, inclua ou exclua grupos e itens. Para reordenar, arraste pelos pontinhos: o do título move o grupo inteiro, e o de cada item move o item, inclusive para outro grupo. Itens já marcados nos clientes continuam registrados; um item excluído apenas deixa de aparecer.</div>
  ${d.map((g,gi)=>`<div class="card ocfg ogcard" data-gi="${gi}"><div class="oghead"><span class="hdl" data-ghdl="1" title="Arraste para reordenar o grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><input class="in" data-og="${gi}" value="${esc(g.g)}"><span class="hint">${g.i.length} itens</span><button class="mv del" data-ogdel="${gi}" title="Excluir grupo" style="margin-left:auto">×</button></div>
-  ${g.i.map((it,ii)=>`<div class="oirow" data-ref="${gi}:${ii}"><span class="hdl sm" data-ihdl="1" title="Arraste para reordenar ou mover para outro grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><span class="n">${ii+1}</span><input class="in" data-oi="${gi}:${ii}" value="${esc(it.t)}">${ONB_AUTO[it.id]?`<span class="tag" title="${ONB_AUTO[it.id]}">automático</span>`:''}<button class="mv del" data-oidel="${gi}:${ii}" ${ONB_AUTO[it.id]?'disabled title="Item automático, não pode ser excluído"':''}>×</button></div>`).join('')}
+  ${g.i.map((it,ii)=>`<div class="oirow" data-ref="${gi}:${ii}"><span class="hdl sm" data-ihdl="1" title="Arraste para reordenar ou mover para outro grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><span class="n">${ii+1}</span><input class="in" data-oi="${gi}:${ii}" value="${esc(it.t)}">${ONB_AUTO[it.id]?`<span class="tag" title="${ONB_AUTO[it.id]}">automático</span>`:''}${ONB_SO_PJ.includes(it.id)?'<span class="tag" title="Não aparece para clientes pessoa física">só CNPJ</span>':''}<button class="mv del" data-oidel="${gi}:${ii}" ${ONB_AUTO[it.id]?'disabled title="Item automático, não pode ser excluído"':''}>×</button></div>`).join('')}
   <div class="add"><input data-oiadd="${gi}" placeholder="+ Novo item neste grupo e tecle Enter"></div></div>`).join('')}
  <div class="card" style="display:flex;gap:8px"><input class="in" id="ognew" placeholder="Nome do novo grupo" style="max-width:360px"><button class="btn sec" data-ogadd="1">+ Novo grupo</button></div>`;
  const sujo=()=>{if(!onbDirty){onbDirty=true;const tb=document.querySelector('.toolbar h1');tb&&tb.insertAdjacentHTML('afterend','<span class="tag" style="background:#fff3e2;color:#b5650d">Alterações não salvas</span>')}};
