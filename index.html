@@ -908,7 +908,7 @@ async function salvar(silent){
  if(!validar())return false;
  P.ref=P.ref||sugereRef();
  const resumo=P.servicos.map(s=>({t:tituloSvc(s),p:s.precos.map(x=>precoTexto(x)+(x.uf?' ('+x.uf+')':''))}));
- const cid=clienteId(P.cliente);
+ const ja=cadastroIgual(P.cliente),cid=ja?ja.id:clienteId(P.cliente);
  const doc={...clone(P),resumo,clienteId:cid,atualizado:new Date().toISOString()};
  const i=PROPS.findIndex(x=>x.id===P.id);if(i>=0)PROPS[i]=doc;else PROPS.unshift(doc);
  if(!DB){if(!silent)toast('Banco indisponível: a proposta não ficou salva',1);return true}
@@ -923,6 +923,12 @@ async function salvar(silent){
   return true;
  }catch(e){toast('Erro ao salvar: '+(e.message||e.code),1);return false}
 }
+/* cadastro que já usa o mesmo CNPJ/CPF completo (ou, sem documento, o mesmo nome) */
+function cadastroIgual(c){const d=onlyDig(c.cnpj);if(d.length===(ehPF(c)?11:14)){const x=CLIS.find(x=>onlyDig(x.cnpj)===d);if(x)return x}const id=clienteId(c);return CLIS.find(x=>x.id===id)}
+function abrirFicha(x){$('#modal').innerHTML='';fichaId=x.id;cliSub='dados';tab=tipoDe(x)==='cliente'?'cli':'pros';render()}
+function avisaRepetido(x,porDoc){const cli=tipoDe(x)==='cliente';
+ modal(`<div class="box nar"><h2>Este cadastro já existe</h2><p><b>${esc(x.nome)}</b>${x.cnpj?' ('+esc(x.cnpj)+')':''} já está em ${cli?'Clientes':'Prospects / Leads'}${porDoc?', com o mesmo '+nomeDoc(ehPF(x)):', com o mesmo nome'}. Nada foi gravado, para não substituir a ficha existente.</p>${porDoc?'':'<p>Se for outra pessoa ou empresa, preencha o CNPJ ou CPF para diferenciar.</p>'}<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gh" data-x>Voltar</button><button class="btn pri" id="okrep">Abrir ficha existente</button></div></div>`);
+ $('#okrep').onclick=()=>abrirFicha(x)}
 function clienteId(c){const d=onlyDig(c.cnpj);if(d.length===(ehPF(c)?11:14))return d;return 'n-'+semAc(c.nome||'cliente').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
 
 /* ================= HISTÓRICO ================= */
@@ -1092,12 +1098,14 @@ function renderProspect(){
   if(t.dataset.aceite){abrirAceite(fichaId);return}
   if(t.dataset.aceitep){abrirAceite(fichaId,t.dataset.aceitep);return}
   if(t.dataset.save){const d=lerCampos($('#view'),{...c});d.interesse=[...document.querySelectorAll('[data-int]:checked')].map(x=>x.dataset.int);if(!d.nome){toast('Informe o nome',1);return}
+   if(novo){const x=cadastroIgual(d);if(x){avisaRepetido(x,!!onlyDig(d.cnpj)&&onlyDig(x.cnpj)===onlyDig(d.cnpj));return}}
    const id=novo?clienteId(d):fichaId;d.tipo=d.tipo||'prospect';d.atualizado=new Date().toISOString();if(!d.criado)d.criado=d.atualizado;
    if(await gravaCli(id,d)){fichaId=id;toast('Ficha salva');render()}}
  };
 }
 function bindCnpjMask(){document.querySelectorAll('[data-docbox]').forEach(bx=>{const hid=bx.querySelector('[data-k="pessoa"]'),inp=bx.querySelector('[data-cnpj]'),h=bx.querySelector('[data-dochint]');const pf=()=>hid.value==='PF';
-  const conf=()=>{const v=inp.value,ok=pf()?cpfOk(v):cnpjOk(v);h.className='hint'+(v&&!ok?' warn':'');h.textContent=v&&!ok?nomeDoc(pf())+(onlyDig(v).length<(pf()?11:14)?' incompleto':' inválido, confira os dígitos'):''};
+  const conf=()=>{const v=inp.value,ok=pf()?cpfOk(v):cnpjOk(v);h.className='hint'+(v&&!ok?' warn':'');h.textContent=v&&!ok?nomeDoc(pf())+(onlyDig(v).length<(pf()?11:14)?' incompleto':' inválido, confira os dígitos'):'';
+   if(ok&&fichaId==='__novo'){const x=CLIS.find(x=>onlyDig(x.cnpj)===onlyDig(v));if(x){h.className='hint warn';h.innerHTML=`Já cadastrado: ${esc(x.nome)}. <button type="button" class="lnk" style="padding:0;font-size:11px">Abrir ficha</button>`;h.querySelector('button').onclick=ev=>{ev.stopPropagation();abrirFicha(x)}}}};
   inp.oninput=()=>{inp.value=maskDoc(inp.value,pf());h.textContent=''};inp.onblur=conf;
   bx.querySelectorAll('[data-pes]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(hid.value===b.dataset.pes)return;hid.value=b.dataset.pes;const d=onlyDig(inp.value);inp.value=pf()&&d.length===11?maskCpf(d):'';h.textContent='';
    bx.querySelectorAll('[data-pes]').forEach(x=>x.setAttribute('aria-pressed',x===b));bx.querySelector('[data-doclbl]').textContent=nomeDoc(pf());bx.querySelector('[data-cnpjq]').style.display=pf()?'none':'';inp.focus()})});
@@ -1148,8 +1156,9 @@ const ONB=[
 const ONB_PADRAO=ONB.map(g=>({g:g.g,i:g.i.map(([id,t])=>({id,t}))}));
 let ONB_CFG=clone(ONB_PADRAO);
 const ONB_AUTO={proposta:'marcado ao aceitar a proposta',contrato:'marcado quando o contrato fica Assinado'};
-function itensOnb(c){const ex=((c.onboarding||{}).extras||[]);const nomes=ONB_CFG.map(g=>g.g);
- const gs=ONB_CFG.map(g=>({g:g.g,i:[...g.i.map(x=>[x.id,x.t]),...ex.filter(x=>x.g===g.g).map(x=>[x.id,x.t,1])]}));
+const ONB_SO_PJ=['contsocial','cartaocnpj'];
+function itensOnb(c){const ex=((c.onboarding||{}).extras||[]);const nomes=ONB_CFG.map(g=>g.g),pf=ehPF(c);
+ const gs=ONB_CFG.map(g=>({g:g.g,i:[...g.i.filter(x=>!pf||!ONB_SO_PJ.includes(x.id)).map(x=>[x.id,x.t]),...ex.filter(x=>x.g===g.g).map(x=>[x.id,x.t,1])]}));
  const orf=ex.filter(x=>!nomes.includes(x.g));if(orf.length)gs.push({g:'Outros',i:orf.map(x=>[x.id,x.t,1])});return gs}
 function prog(c){const it=itensOnb(c).flatMap(g=>g.i);const st=(c.onboarding||{}).itens||{};const ok=it.filter(([id])=>st[id]&&st[id].ok).length;return it.length?Math.round(ok*100/it.length):0}
 
@@ -1440,7 +1449,7 @@ function renderOnbCfg(){
  $('#view').innerHTML=`<div class="toolbar"><h1>Checklist de onboarding</h1>${onbDirty?'<span class="tag" style="background:#fff3e2;color:#b5650d">Alterações não salvas</span>':''}<button class="btn gh" data-oreset="1">Restaurar padrão</button><button class="btn pri" data-osave="1">Salvar checklist</button></div>
  <div class="note info">Este é o checklist que aparece no Onboarding de todos os clientes (${d.length} grupos, ${tot} itens). Renomeie, inclua ou exclua grupos e itens. Para reordenar, arraste pelos pontinhos: o do título move o grupo inteiro, e o de cada item move o item, inclusive para outro grupo. Itens já marcados nos clientes continuam registrados; um item excluído apenas deixa de aparecer.</div>
  ${d.map((g,gi)=>`<div class="card ocfg ogcard" data-gi="${gi}"><div class="oghead"><span class="hdl" data-ghdl="1" title="Arraste para reordenar o grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><input class="in" data-og="${gi}" value="${esc(g.g)}"><span class="hint">${g.i.length} itens</span><button class="mv del" data-ogdel="${gi}" title="Excluir grupo" style="margin-left:auto">×</button></div>
-  ${g.i.map((it,ii)=>`<div class="oirow" data-ref="${gi}:${ii}"><span class="hdl sm" data-ihdl="1" title="Arraste para reordenar ou mover para outro grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><span class="n">${ii+1}</span><input class="in" data-oi="${gi}:${ii}" value="${esc(it.t)}">${ONB_AUTO[it.id]?`<span class="tag" title="${ONB_AUTO[it.id]}">automático</span>`:''}<button class="mv del" data-oidel="${gi}:${ii}" ${ONB_AUTO[it.id]?'disabled title="Item automático, não pode ser excluído"':''}>×</button></div>`).join('')}
+  ${g.i.map((it,ii)=>`<div class="oirow" data-ref="${gi}:${ii}"><span class="hdl sm" data-ihdl="1" title="Arraste para reordenar ou mover para outro grupo"><svg viewBox="0 0 12 20"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></span><span class="n">${ii+1}</span><input class="in" data-oi="${gi}:${ii}" value="${esc(it.t)}">${ONB_AUTO[it.id]?`<span class="tag" title="${ONB_AUTO[it.id]}">automático</span>`:''}${ONB_SO_PJ.includes(it.id)?'<span class="tag" title="Não aparece para clientes pessoa física">só CNPJ</span>':''}<button class="mv del" data-oidel="${gi}:${ii}" ${ONB_AUTO[it.id]?'disabled title="Item automático, não pode ser excluído"':''}>×</button></div>`).join('')}
   <div class="add"><input data-oiadd="${gi}" placeholder="+ Novo item neste grupo e tecle Enter"></div></div>`).join('')}
  <div class="card" style="display:flex;gap:8px"><input class="in" id="ognew" placeholder="Nome do novo grupo" style="max-width:360px"><button class="btn sec" data-ogadd="1">+ Novo grupo</button></div>`;
  const sujo=()=>{if(!onbDirty){onbDirty=true;const tb=document.querySelector('.toolbar h1');tb&&tb.insertAdjacentHTML('afterend','<span class="tag" style="background:#fff3e2;color:#b5650d">Alterações não salvas</span>')}};
